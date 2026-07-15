@@ -326,23 +326,18 @@ with st.sidebar:
     # ── MODEL SWITCHER ──
     st.markdown("**🤖 Select Model**")
 
-    model_options = []
-    if bert_available:
-        model_options.append("BERT (Deep Learning)")
-    if tfidf_available:
-        model_options.append("TF-IDF (Machine Learning)")
-    if bert_available and tfidf_available:
-        model_options.append("Compare Both")
+    # Always show all 3 options — BERT loads on demand when selected
+    model_options = [
+        "TF-IDF (Machine Learning)",
+        "BERT (Deep Learning)",
+        "Compare Both"
+    ]
 
-    if not model_options:
-        st.error("No models available")
-        selected_model = None
-    else:
-        selected_model = st.radio(
-            "Model",
-            model_options,
-            label_visibility="collapsed"
-        )
+    selected_model = st.radio(
+        "Model",
+        model_options,
+        label_visibility="collapsed"
+    )
 
     # Model info cards
     # Load BERT lazily when user selects it
