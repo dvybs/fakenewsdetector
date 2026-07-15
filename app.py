@@ -301,14 +301,19 @@ def predict_with_tfidf(text, model, vectorizer):
 
 
 # ─────────────────────────────────────────────
-# LOAD BOTH MODELS AT STARTUP
+# LOAD TFIDF AT STARTUP — BERT LOADS ON DEMAND ONLY
 # ─────────────────────────────────────────────
-with st.spinner("Loading models..."):
-    bert_model, bert_tokenizer, bert_device, bert_status = load_bert_model()
+with st.spinner("Loading model..."):
     tfidf_model, tfidf_vectorizer, tfidf_status = load_tfidf_model()
 
-bert_available  = bert_status == "ok"
 tfidf_available = tfidf_status == "ok"
+
+# BERT is loaded lazily — only when user selects it
+bert_model      = None
+bert_tokenizer  = None
+bert_device     = None
+bert_status     = "not_loaded"
+bert_available  = False
 
 
 # ─────────────────────────────────────────────
@@ -340,6 +345,12 @@ with st.sidebar:
         )
 
     # Model info cards
+    # Load BERT lazily when user selects it
+    if selected_model and "BERT" in selected_model and bert_status == "not_loaded":
+        with st.spinner("Loading BERT model from Hugging Face... (one-time, may take 1-2 mins)"):
+            bert_model, bert_tokenizer, bert_device, bert_status = load_bert_model()
+            bert_available = bert_status == "ok"
+
     if selected_model == "BERT (Deep Learning)":
         st.markdown("""
         <div class="sidebar-info">
@@ -376,14 +387,16 @@ with st.sidebar:
     st.markdown("---")
     # Status indicators
     st.markdown("**Model Status**")
-    if bert_available:
-        st.success("✅ BERT loaded")
-    else:
-        st.error("❌ BERT unavailable")
     if tfidf_available:
         st.success("✅ TF-IDF loaded")
     else:
         st.error("❌ TF-IDF unavailable")
+    if bert_status == "ok":
+        st.success("✅ BERT loaded")
+    elif bert_status == "not_loaded":
+        st.info("ℹ️ BERT loads on demand")
+    else:
+        st.error("❌ BERT unavailable")
 
 
 # ─────────────────────────────────────────────
@@ -472,63 +485,58 @@ if page == "Single Article":
     with col_input:
         st.markdown("#### Paste your article")
 
-        import random
+        fake_examples = {
+            "— Select a fake example —": "",
+            "5G virus conspiracy": "SHOCKING: Scientists prove that 5G towers are spreading a new virus. Government officials are hiding this truth from the public and mainstream media is complicit in the cover-up!",
+            "NASA alien spaceship": "BREAKING: NASA confirms alien spaceship has been spotted near Jupiter. World governments are on high alert and the United Nations has called an emergency secret meeting to discuss the findings.",
+            "Mind-control tap water": "EXPOSED: The government has been secretly adding mind-control chemicals to tap water for decades. Whistleblower leaks documents proving the global conspiracy to control the population.",
+            "Lemon water cures cancer": "MIRACLE CURE: Doctors confirm that drinking lemon water every morning completely cures cancer. Big Pharma has been hiding this simple remedy for years to protect their profits.",
+            "Mobile phones brain damage": "URGENT: New study proves that mobile phones cause instant brain damage after just 10 minutes of use. Scientists urge everyone to throw away their phones immediately.",
+            "Bill Gates microchip vaccines": "CONFIRMED: Bill Gates has microchips inside COVID-19 vaccines to track every human being on the planet. Government insiders have leaked the proof that mainstream media refuses to show.",
+            "Deep state underground bunkers": "DEEP STATE EXPOSED: Secret society of elite politicians has been running the world from underground bunkers. Anonymous source reveals shocking truth about world leaders.",
+        }
 
-        fake_examples = [
-            "SHOCKING: Scientists prove that 5G towers are spreading a new virus. Government officials are hiding this truth from the public and mainstream media is complicit in the cover-up!",
-            "BREAKING: NASA confirms alien spaceship has been spotted near Jupiter. World governments are on high alert and the United Nations has called an emergency secret meeting to discuss the findings.",
-            "EXPOSED: The government has been secretly adding mind-control chemicals to tap water for decades. Whistleblower leaks documents proving the global conspiracy to control the population.",
-            "MIRACLE CURE: Doctors confirm that drinking lemon water every morning completely cures cancer. Big Pharma has been hiding this simple remedy for years to protect their profits.",
-            "URGENT: New study proves that mobile phones cause instant brain damage after just 10 minutes of use. Scientists urge everyone to throw away their phones immediately.",
-            "CONFIRMED: Bill Gates has microchips inside COVID-19 vaccines to track every human being on the planet. Government insiders have leaked the proof that mainstream media refuses to show.",
-            "DEEP STATE EXPOSED: Secret society of elite politicians has been running the world from underground bunkers. Anonymous source reveals shocking truth about world leaders.",
-        ]
-
-        real_examples = [
-            "The Federal Reserve raised its benchmark interest rate by a quarter percentage point on Wednesday, the tenth increase since early last year, as officials try to cool the economy and bring inflation back to their 2% target.",
-            "Apple Inc. reported record quarterly revenue of $89.5 billion on Thursday, driven by strong iPhone sales and continued growth in its services division, which includes the App Store, Apple Music, and iCloud.",
-            "The United Nations Security Council met on Tuesday to discuss the ongoing humanitarian crisis, with member states calling for an immediate ceasefire and the delivery of aid to affected civilian populations.",
-            "Scientists at Johns Hopkins University have published findings in the journal Nature showing that a newly developed mRNA vaccine demonstrated 94% efficacy in clinical trials involving 30,000 participants across multiple countries.",
-            "Nigeria's central bank held its benchmark interest rate steady at 18.75% on Tuesday, citing the need to balance inflation control with economic growth, according to a statement from the monetary policy committee.",
-            "The World Health Organization announced on Monday that global malaria cases declined by 12% in 2023 compared to the previous year, crediting expanded access to insecticide-treated bed nets and antimalarial drugs.",
-            "Tesla reported better-than-expected earnings for the third quarter, with net income rising 17% year-on-year to $2.3 billion, as vehicle deliveries reached a new record of 435,000 units globally.",
-        ]
-
-        # ── Initialise session state ──
-        if "fake_idx" not in st.session_state:
-            st.session_state["fake_idx"] = 0
-        if "real_idx" not in st.session_state:
-            st.session_state["real_idx"] = 0
-        if "loaded_text" not in st.session_state:
-            st.session_state["loaded_text"] = ""
-        if "textarea_version" not in st.session_state:
-            st.session_state["textarea_version"] = 0
+        real_examples = {
+            "— Select a real example —": "",
+            "Federal Reserve rate hike": "The Federal Reserve raised its benchmark interest rate by a quarter percentage point on Wednesday, the tenth increase since early last year, as officials try to cool the economy and bring inflation back to their 2% target.",
+            "Apple quarterly earnings": "Apple Inc. reported record quarterly revenue of $89.5 billion on Thursday, driven by strong iPhone sales and continued growth in its services division, which includes the App Store, Apple Music, and iCloud.",
+            "UN Security Council meeting": "The United Nations Security Council met on Tuesday to discuss the ongoing humanitarian crisis, with member states calling for an immediate ceasefire and the delivery of aid to affected civilian populations.",
+            "Johns Hopkins vaccine trial": "Scientists at Johns Hopkins University have published findings in the journal Nature showing that a newly developed mRNA vaccine demonstrated 94% efficacy in clinical trials involving 30,000 participants across multiple countries.",
+            "Nigeria central bank rate": "Nigeria's central bank held its benchmark interest rate steady at 18.75% on Tuesday, citing the need to balance inflation control with economic growth, according to a statement from the monetary policy committee.",
+            "WHO malaria decline": "The World Health Organization announced on Monday that global malaria cases declined by 12% in 2023 compared to the previous year, crediting expanded access to insecticide-treated bed nets and antimalarial drugs.",
+            "Tesla record earnings": "Tesla reported better-than-expected earnings for the third quarter, with net income rising 17% year-on-year to $2.3 billion, as vehicle deliveries reached a new record of 435,000 units globally.",
+        }
 
         ecol1, ecol2 = st.columns(2)
         with ecol1:
-            if st.button("🔴 Load fake example"):
-                idx = st.session_state["fake_idx"] % len(fake_examples)
-                st.session_state["loaded_text"] = fake_examples[idx]
-                st.session_state["fake_idx"] += 1
-                st.session_state["textarea_version"] += 1
-                st.rerun()
+            fake_choice = st.selectbox(
+                "🔴 Pick a fake example",
+                options=list(fake_examples.keys()),
+                label_visibility="collapsed",
+                key="fake_select"
+            )
         with ecol2:
-            if st.button("🟢 Load real example"):
-                idx = st.session_state["real_idx"] % len(real_examples)
-                st.session_state["loaded_text"] = real_examples[idx]
-                st.session_state["real_idx"] += 1
-                st.session_state["textarea_version"] += 1
-                st.rerun()
+            real_choice = st.selectbox(
+                "🟢 Pick a real example",
+                options=list(real_examples.keys()),
+                label_visibility="collapsed",
+                key="real_select"
+            )
 
-        # Dynamic key forces Streamlit to recreate the text area fresh
-        # on every button click so value= is always respected
+        # Determine which example to show based on dropdowns
+        if fake_choice != "— Select a fake example —":
+            prefill = fake_examples[fake_choice]
+        elif real_choice != "— Select a real example —":
+            prefill = real_examples[real_choice]
+        else:
+            prefill = ""
+
         article = st.text_area(
             "News article",
-            value            = st.session_state["loaded_text"],
+            value            = prefill,
             height           = 220,
             placeholder      = "Paste a news headline or article excerpt here...",
             label_visibility = "collapsed",
-            key              = f"article_input_{st.session_state['textarea_version']}"
         )
 
         analyze_btn = st.button("🔍 Analyze Article", use_container_width=True)
