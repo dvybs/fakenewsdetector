@@ -15,7 +15,7 @@ from transformers import BertTokenizer, BertForSequenceClassification
 # PAGE CONFIG
 # ─────────────────────────────────────────────
 st.set_page_config(
-    page_title="Fake News Detector",
+    page_title="FUOYE Fake News Detector",
     page_icon="🔍",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -320,7 +320,7 @@ bert_available  = False
 # SIDEBAR
 # ─────────────────────────────────────────────
 with st.sidebar:
-    st.markdown("## 🔍 Fake News Detector")
+    st.markdown("## 🔍 FUOYE Fake News Detector")
     st.markdown("---")
 
     # ── MODEL SWITCHER ──
@@ -397,7 +397,7 @@ with st.sidebar:
 # ─────────────────────────────────────────────
 # HERO
 # ─────────────────────────────────────────────
-st.markdown('<div class="hero-title">Fake News<br>Detector</div>', unsafe_allow_html=True)
+st.markdown('<div class="hero-title">FUOYE Fake News<br>Detector</div>', unsafe_allow_html=True)
 st.markdown('<div class="hero-sub">Paste a headline or article — get an instant credibility verdict. Switch models in the sidebar.</div>', unsafe_allow_html=True)
 st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
